@@ -15,8 +15,12 @@
 #include <FL/platform.H>
 #include <windows.h>
 
+#define SC_WIN_COMMON_DPI (96)
+
 namespace cta {
-    
+   
+    static float dpiRel = 1.0f;
+
     struct ScreenCapture::OSImpl {
         cv::Mat* mat_;
         BITMAPINFOHEADER bmpHeader_;
@@ -58,6 +62,11 @@ namespace cta {
         osImpl_->bmpDC_ = CreateCompatibleDC(osImpl_->winDC_);
         osImpl_->bmpHandle_ = CreateCompatibleBitmap(osImpl_->winDC_, buffer.cols, buffer.rows);
         SelectObject(osImpl_->bmpDC_, osImpl_->bmpHandle_);
+        
+        UINT winDpi = SC_WIN_COMMON_DPI;
+        UINT bmpDpi = GetDpiForSystem();
+        dpiRel = (float)bmpDpi / winDpi;
+        
     }
 
     ScreenCapture::~ScreenCapture() {
@@ -82,11 +91,16 @@ namespace cta {
         int sy = screenCoord.y;
         int w = currWindow->w(); //GetSystemMetrics(SM_CXVIRTUALSCREEN);
         int h = currWindow->h(); //GetSystemMetrics(SM_CYVIRTUALSCREEN);
-        BitBlt(osImpl_->bmpDC_,0,0,w,h, osImpl_->winDC_,sx,sy,SRCCOPY);
+        SetStretchBltMode(osImpl_->bmpDC_, HALFTONE);
+        SetBrushOrgEx(osImpl_->bmpDC_, 0, 0, NULL);
+        StretchBlt(osImpl_->bmpDC_,0,0, w, h, 
+                   osImpl_->winDC_, sx, sy, 
+                   static_cast<int>(std::ceil(w*dpiRel)), 
+                   static_cast<int>(std::ceil(h*dpiRel)),SRCCOPY);
         GetDIBits(osImpl_->bmpDC_, osImpl_->bmpHandle_, 0, h, osImpl_->mat_->data, 
             (BITMAPINFO*)&(osImpl_->bmpHeader_), DIB_RGB_COLORS);
         cv::cvtColor(*(osImpl_->mat_), *(osImpl_->mat_), cv::COLOR_BGR2RGBA);
-        
+
         return *(osImpl_->mat_);
     }
 }
